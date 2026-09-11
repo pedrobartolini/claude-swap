@@ -1,0 +1,22 @@
+# General
+max_width = 999
+tab_spaces = 2
+use_small_heuristics = "Max"
+# Struct field alignment
+# struct_field_align_threshold = 999
+# enum_discrim_align_threshold = 999
+struct_lit_single_line = true
+# Imports
+imports_granularity = "Item"
+group_imports = "StdExternalCrate"
+# # Compact style
+fn_single_line = false
+where_single_line = true
+use_field_init_shorthand = true
+format_strings = true
+match_arm_blocks = true
+trailing_comma = "Vertical"
+# Wrapping thresholds
+struct_lit_width = 100
+chain_width = 200
+attr_fn_like_width = 150
