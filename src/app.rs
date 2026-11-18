@@ -28,11 +28,12 @@ pub enum Mode {
   AddEnterCode {
     url: String,
     verifier: String,
+    state: String,
     input: String,
     busy: bool,
     error: Option<String>,
-    /// The URL was copied to the clipboard.
-    copied: bool,
+    /// How the URL was last copied, if it was.
+    copied: Option<util::Copied>,
   },
 }
 
@@ -312,15 +313,18 @@ impl App {
   }
 
   fn key_add_code(&mut self, k: KeyEvent) {
-    let Mode::AddEnterCode { url, verifier, input, busy, error, copied } = &mut self.mode else {
+    let Mode::AddEnterCode { url, verifier, state, input, busy, error, copied } = &mut self.mode else {
       return;
     };
     if k.modifiers.contains(KeyModifiers::CONTROL) {
       match k.code {
-        KeyCode::Char('o') => open_in_browser(url),
+        KeyCode::Char('o') => match open_in_browser(url) {
+          Ok(()) => *error = None,
+          Err(e) => *error = Some(e),
+        },
         KeyCode::Char('y') => match util::copy_to_clipboard(url) {
-          Ok(()) => {
-            *copied = true;
+          Ok(how) => {
+            *copied = Some(how);
             *error = None;
           }
           Err(e) => *error = Some(e),
@@ -341,10 +345,11 @@ impl App {
         *error = None;
         let pasted = input.clone();
         let verifier = verifier.clone();
+        let state = state.clone();
         let tx = self.tx.clone();
         thread::spawn(move || {
           let result = (|| -> Result<(Value, Value), String> {
-            let tok = oauth::exchange_code(&pasted, &verifier).map_err(|e| e.to_string())?;
+            let tok = oauth::exchange_code(&pasted, &verifier, &state).map_err(|e| e.to_string())?;
             let access = tok["access_token"].as_str().ok_or("no access_token in response")?;
             let profile = oauth::fetch_profile(access).map_err(|e| format!("profile fetch: {e}"))?;
             let creds = oauth::build_credentials(&tok, &profile).map_err(|e| e.to_string())?;
@@ -361,7 +366,15 @@ impl App {
   fn begin_add(&mut self) {
     match oauth::begin_login() {
       Ok(login) => {
-        self.mode = Mode::AddEnterCode { url: login.url, verifier: login.verifier, input: String::new(), busy: false, error: None, copied: false }
+        self.mode = Mode::AddEnterCode {
+          url: login.url,
+          verifier: login.verifier,
+          state: login.state,
+          input: String::new(),
+          busy: false,
+          error: None,
+          copied: None,
+        }
       }
       Err(e) => self.status = Some((format!("{e:#}"), true)),
     }
@@ -425,6 +438,15 @@ impl App {
   }
 }
 
-fn open_in_browser(url: &str) {
-  let _ = std::process::Command::new("xdg-open").arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+fn open_in_browser(url: &str) -> Result<(), String> {
+  if util::is_ssh() {
+    return Err("can't open your browser from an SSH session — copy the URL with ctrl-y".into());
+  }
+  std::process::Command::new("xdg-open")
+    .arg(url)
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null())
+    .spawn()
+    .map(drop)
+    .map_err(|e| format!("xdg-open: {e} — copy the URL with ctrl-y"))
 }

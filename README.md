@@ -36,6 +36,8 @@ Run `claude-swap`. Everything is interactive:
 
 **Adding an account** (`Ctrl+A`): the dialog shows an authorize URL (`Ctrl+O` opens it, `Ctrl+Y` copies it). Log in on claude.ai, paste the code back, done — the account is saved without touching your current session.
 
+Over SSH, `Ctrl+Y` sends the URL to your *local* terminal's clipboard with an OSC 52 escape sequence (Windows Terminal, iTerm2, kitty, WezTerm, Alacritty, foot, Ghostty; inside tmux, `set -g set-clipboard on`). Locally it uses `wl-copy`, `xclip` or `xsel`, falling back to OSC 52. If your terminal has neither, select the URL with the mouse: it runs edge to edge with no dialog border beside it, so the selection holds only the URL, and browsers drop the line breaks when you paste it.
+
 ## How it works
 
 Claude Code on Linux keeps its session in two places:
