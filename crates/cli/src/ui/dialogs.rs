@@ -7,23 +7,23 @@ use ratatui::widgets::Wrap;
 
 use crate::app::App;
 use crate::app::Mode;
-use crate::util;
-use crate::util::Copied;
+use crate::system;
+use crate::system::Copied;
 
 pub fn draw(f: &mut Frame, app: &App) {
   match &app.mode {
     Mode::Normal => {}
-    Mode::ConfirmSwap(i) => confirm_swap(f, app, *i),
-    Mode::ConfirmDelete(i) => confirm_delete(f, app, *i),
-    Mode::AddEnterCode { url, input, busy, error, copied, .. } => add_enter_code(f, url, input, *busy, error.as_deref(), *copied),
+    Mode::ConfirmSwap(uuid) => confirm_swap(f, app, uuid),
+    Mode::ConfirmDelete(uuid) => confirm_delete(f, app, uuid),
+    Mode::AddEnterCode { login, input, busy, error, copied } => add_enter_code(f, login.url(), input, *busy, error.as_deref(), *copied),
   }
 }
 
-fn confirm_swap(f: &mut Frame, app: &App, i: usize) {
-  let Some(p) = app.profiles.get(i) else {
+fn confirm_swap(f: &mut Frame, app: &App, uuid: &str) {
+  let Some(p) = app.manager.profile(uuid) else {
     return;
   };
-  let active = app.active_uuid.as_deref() == Some(p.account_uuid());
+  let active = app.manager.is_active(p);
   let mut lines = vec![Line::raw(""), Line::from(vec![Span::raw("Switch active account to "), Span::styled(p.email().to_owned(), Style::new().bold()), Span::raw("?")])];
   if active {
     lines.push(Line::styled("This account is already active; files will be rewritten.", Style::new().dim()));
@@ -31,23 +31,19 @@ fn confirm_swap(f: &mut Frame, app: &App, i: usize) {
   if app.claude_running {
     lines.push(Line::styled("⚠ claude is running — running sessions keep the old account until restarted.", Style::new().yellow()));
   }
-  if app.live_unsaved {
-    lines.push(Line::styled("⚠ the current live session is UNSAVED and will be lost. Esc, then c to capture it first.", Style::new().red()));
+  if app.manager.live().unsaved {
+    lines.push(Line::styled("⚠ the live session could not be saved as a profile, so the swap will be refused — see the status line.", Style::new().red()));
   }
   lines.push(Line::raw(""));
   lines.push(Line::styled("[y] swap    [n] cancel", Style::new().bold()));
   dialog(f, " swap account ", lines, 60, Style::new().cyan());
 }
 
-fn confirm_delete(f: &mut Frame, app: &App, i: usize) {
-  let Some(p) = app.profiles.get(i) else {
+fn confirm_delete(f: &mut Frame, app: &App, uuid: &str) {
+  let Some(p) = app.manager.profile(uuid) else {
     return;
   };
-  let active = app.active_uuid.as_deref() == Some(p.account_uuid());
   let mut lines = vec![Line::raw(""), Line::from(vec![Span::raw("Delete profile "), Span::styled(p.email().to_owned(), Style::new().bold()), Span::raw("?")]), Line::styled("The saved tokens are removed; to re-add you must log in again.", Style::new().dim())];
-  if active {
-    lines.push(Line::styled("This is the active account — your live session is NOT touched.", Style::new().yellow()));
-  }
   lines.push(Line::raw(""));
   lines.push(Line::styled("[y] delete    [n] cancel", Style::new().bold()));
   dialog(f, " delete account ", lines, 60, Style::new().red());
@@ -61,7 +57,7 @@ fn add_enter_code(f: &mut Frame, url: &str, input: &str, busy: bool, error: Opti
   // edge to edge: selecting its rows copies only the URL, and browsers drop
   // the line breaks when it is pasted.
   let width = f.area().width;
-  let step1 = if util::is_ssh() { " 1. Copy this URL (ctrl-y, or select all of its rows), open it in your browser and authorize:" } else { " 1. Open this URL (ctrl-o), or copy it (ctrl-y, or select all of its rows), then authorize:" };
+  let step1 = if system::is_ssh() { " 1. Copy this URL (ctrl-y, or select all of its rows), open it in your browser and authorize:" } else { " 1. Open this URL (ctrl-o), or copy it (ctrl-y, or select all of its rows), then authorize:" };
   let mut lines = vec![Line::raw(""), Line::raw(step1)];
   // The URL is ASCII, so byte chunks are whole characters.
   lines.extend(url.as_bytes().chunks(width.max(1) as usize).map(|row| Line::styled(String::from_utf8_lossy(row).into_owned(), Style::new().blue())));
@@ -107,6 +103,7 @@ fn show(f: &mut Frame, block: Block, lines: Vec<Line>, width: u16) {
 
 #[cfg(test)]
 mod tests {
+  use claude_swap_core::PendingLogin;
   use ratatui::Terminal;
   use ratatui::backend::TestBackend;
 
@@ -122,9 +119,10 @@ mod tests {
 
   #[test]
   fn selecting_the_url_rows_yields_the_whole_url() {
-    let url = crate::oauth::begin_login().unwrap().url;
+    let login = PendingLogin::begin().unwrap();
+    let url = login.url();
     for width in [60, 94, 120, 200] {
-      let rows = screen_rows(width, 40, &url);
+      let rows = screen_rows(width, 40, url);
       let first = rows.iter().position(|r| r.starts_with("https://")).expect("URL row");
       let n = url.len().div_ceil(width as usize);
       assert_eq!(rows[first..first + n].concat(), url, "width {width}");

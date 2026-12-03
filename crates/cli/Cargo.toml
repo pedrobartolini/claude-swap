@@ -1,0 +1,21 @@
+[package]
+name = "claude-swap"
+description = "Interactive TUI to switch between Claude Code accounts instantly, with live usage and token health."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords = ["claude", "cli", "tui", "oauth", "account"]
+categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "claude-swap"
+path = "src/main.rs"
+
+[dependencies]
+claude-swap-core.workspace = true
+anyhow.workspace = true
+base64 = "0.22"
+open = "5"
+ratatui = "0.29"

@@ -17,12 +17,13 @@ pub fn draw(f: &mut Frame, app: &mut App) {
 }
 
 fn draw_header(f: &mut Frame, area: Rect, app: &App) {
+  let live = app.manager.live();
   let mut spans = vec![Span::styled(" claude-swap ", Style::new().bold()), Span::raw("· live: ")];
-  match (&app.live_email, app.live_unsaved) {
+  match (&live.email, live.unsaved) {
     (Some(email), false) => spans.push(Span::styled(email.clone(), Style::new().green())),
     (Some(email), true) => {
       spans.push(Span::styled(email.clone(), Style::new().yellow()));
-      spans.push(Span::styled(" (unsaved)", Style::new().yellow().bold()));
+      spans.push(Span::styled(" (could not be saved)", Style::new().red().bold()));
     }
     (None, _) => spans.push(Span::styled("none", Style::new().red())),
   }
@@ -43,7 +44,7 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
 
 fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
   let keys = match app.mode {
-    Mode::Normal => " ↑↓ move · enter swap · del delete · ctrl-a add · c capture · r refresh · q quit",
+    Mode::Normal => " ↑↓ move · enter swap · del delete · ctrl-a add · r refresh · q quit",
     Mode::ConfirmSwap(_) | Mode::ConfirmDelete(_) => " y confirm · n/esc cancel",
     Mode::AddEnterCode { .. } => " paste code · enter submit · ctrl-o open url · ctrl-y copy url · ctrl-u clear · esc cancel",
   };

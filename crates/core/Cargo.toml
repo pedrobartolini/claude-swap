@@ -1,0 +1,22 @@
+[package]
+name = "claude-swap-core"
+description = "Backend of claude-swap: Claude Code account profiles, the swap itself, OAuth login, token refresh and usage."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords = ["claude", "oauth", "account"]
+categories = ["development-tools"]
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.22"
+chrono = "0.4"
+dirs = "5"
+getrandom = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+sha2 = "0.10"
+ureq = "2"
+urlencoding = "2"

@@ -1,0 +1,19 @@
+[package]
+name = "claude-swap-gui"
+description = "Desktop app to switch between Claude Code accounts instantly, with live usage and token health."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords = ["claude", "gui", "oauth", "account"]
+categories = ["development-tools", "gui"]
+
+[[bin]]
+name = "claude-swap-gui"
+path = "src/main.rs"
+
+[dependencies]
+claude-swap-core.workspace = true
+anyhow.workspace = true
+gpui = "0.2.2"

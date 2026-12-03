@@ -1,7 +1,8 @@
 //! Proof of concept for the native OAuth login flow (code-paste variant).
 //!
-//! Run with `cargo run --example login_poc`. Does NOT touch ~/.claude —
-//! it only prints (redacted) what a profile built from this flow would contain.
+//! Run with `cargo run -p claude-swap-core --example login_poc`. Does NOT
+//! touch ~/.claude — it only prints (redacted) what a profile built from this
+//! flow would contain.
 
 use std::error::Error;
 use std::io::Write;
