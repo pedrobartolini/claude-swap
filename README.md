@@ -78,6 +78,7 @@ Housekeeping it does for you:
 - **Token sync-back** — Claude Code rotates tokens as it runs; every rescan, and every swap, first copies the freshest tokens back into the matching profile.
 - **Idle-account refresh** — expired tokens of non-active profiles are refreshed in the background (the active account is never refreshed behind Claude Code's back), so parked accounts stay usable indefinitely.
 - **Plan refresh** — Claude Code records an account's plan at login and keeps it, whatever happens to the subscription afterwards. claude-swap asks the server instead, every time it refreshes usage: an upgrade or downgrade shows up in the Plan column and on the status line, and the next swap to that account hands Claude Code its session with the plan as it is now. (To bring the *active* account's session up to date, swap to it again and restart Claude Code.)
+- **Usage of the active account** — the usage endpoint is rate limited per account, and Claude Code asks it for the active one too. When it refuses, claude-swap shows the usage Claude Code itself cached (at most an hour old) instead of nothing.
 - Swapping while `claude` is running is detected and warned about — running sessions keep the old account until restarted. (On Windows this detects the native `claude.exe`; an npm install runs as `node.exe` and isn't detected.)
 
 ## Project layout

@@ -139,6 +139,7 @@ pub fn refresh(refresh_token: &str) -> Result<Value> {
 fn get_json(url: &str, access_token: &str) -> Result<Value> {
   match agent().get(url).set("Authorization", &format!("Bearer {access_token}")).set("anthropic-beta", BETA_HEADER).call() {
     Ok(r) => Ok(serde_json::from_str(&r.into_string()?)?),
+    Err(ureq::Error::Status(429, _)) => bail!("rate limited by the server (HTTP 429)"),
     Err(ureq::Error::Status(status, _)) => bail!("HTTP {status}"),
     Err(e) => Err(e.into()),
   }

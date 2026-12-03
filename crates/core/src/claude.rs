@@ -47,6 +47,18 @@ pub fn read_live() -> LiveState {
   LiveState { credentials, oauth_account }
 }
 
+/// The usage of the live account as Claude Code last fetched it, which it
+/// caches in ~/.claude.json: the usage endpoint's response, and when it was
+/// fetched (ms epoch). `None` unless the cache is of `account_uuid`.
+pub fn cached_usage(account_uuid: &str) -> Option<(Value, i64)> {
+  let root: Value = serde_json::from_str(&std::fs::read_to_string(claude_json_path().ok()?).ok()?).ok()?;
+  let cache = root.get("cachedUsageUtilization")?;
+  if cache.get("accountUuid")?.as_str()? != account_uuid {
+    return None;
+  }
+  Some((cache.get("utilization")?.clone(), cache.get("fetchedAtMs")?.as_f64()? as i64))
+}
+
 /// The surgical swap: replace the credentials file, then patch only the
 /// `oauthAccount` key inside ~/.claude.json.
 pub fn write_live(credentials: &Value, oauth_account: &Value) -> Result<()> {

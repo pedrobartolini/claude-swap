@@ -11,6 +11,7 @@ use claude_swap_core::Manager;
 use claude_swap_core::NewAccount;
 use claude_swap_core::PendingLogin;
 use claude_swap_core::UpdateReport;
+use claude_swap_core::Usage;
 use claude_swap_core::claude;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::crossterm::event::KeyEvent;
@@ -147,8 +148,13 @@ impl App {
   fn handle_msg(&mut self, msg: Msg) {
     match msg {
       Msg::Updated(report) => {
+        let uuid = report.uuid().to_owned();
         if let Some(notice) = self.manager.apply_update(*report) {
           self.set_status(notice, true);
+        } else if let (Some(Usage::Failed(error)), Some(p)) = (self.manager.usage(&uuid), self.manager.profile(&uuid)) {
+          // The table has no room for why a row shows no usage.
+          let why = format!("no usage for {}: {error}", p.email());
+          self.set_status(why, true);
         }
       }
       Msg::Exchanged(result) => match *result {

@@ -3,13 +3,13 @@ resolver = "3"
 members = ["crates/core", "crates/cli", "crates/gui"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/pedrobartolini/claude-swap"
 readme = "README.md"
 
 [workspace.dependencies]
-claude-swap-core = { path = "crates/core", version = "0.2.0" }
+claude-swap-core = { path = "crates/core", version = "0.2.1" }
 anyhow = "1"
 serde_json = { version = "1", features = ["preserve_order"] }

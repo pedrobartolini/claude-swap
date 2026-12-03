@@ -31,6 +31,10 @@ use crate::util;
 /// requests with a 30 s deadline), so its account can be updated again.
 const JOB_STALE_AFTER: Duration = Duration::from_secs(120);
 
+/// How old the usage Claude Code caches may be and still stand in for a
+/// fetch that failed: as old as Claude Code itself goes on using it.
+const CACHED_USAGE_MAX_AGE_MS: i64 = 3_600_000;
+
 /// The session Claude Code is using right now.
 #[derive(Debug, Clone, Default)]
 pub struct Live {
@@ -273,7 +277,13 @@ impl Manager {
       let label = self.profile(&uuid).map(|p| p.email().to_owned()).unwrap_or_else(|| uuid.clone());
       notice = Some(format!("token refresh failed for {label}: {error}"));
     }
-    if self.profile(&uuid).is_some() {
+    if let Some(p) = self.profile(&uuid) {
+      // The endpoint is rate limited per account, and the active one is
+      // being asked by Claude Code too — which keeps the answers it gets.
+      let usage = match usage {
+        Usage::Failed(error) if self.is_active(p) => cached_usage(&uuid).map(Usage::Loaded).unwrap_or(Usage::Failed(error)),
+        usage => usage,
+      };
       self.usage.insert(uuid, usage);
     }
     notice
@@ -337,6 +347,13 @@ impl Manager {
     self.rescan();
     Ok(email)
   }
+}
+
+/// The usage Claude Code has cached for the live account, unless it is too
+/// old to show.
+fn cached_usage(uuid: &str) -> Option<UsageInfo> {
+  let (usage, fetched_at) = claude::cached_usage(uuid)?;
+  (0..=CACHED_USAGE_MAX_AGE_MS).contains(&(util::now_ms() - fetched_at)).then(|| usage::parse(&usage))
 }
 
 /// One profile's update — its usage and its metadata, with a token refresh
@@ -552,5 +569,55 @@ mod tests {
     m.apply_update(report(Some(&downgraded)));
     assert_eq!(plan(&m), "pro");
     assert!(matches!(m.take_events().as_slice(), [Event::PlanChanged { from, to, .. }] if from == "max 20x" && to == "pro"));
+  }
+
+  #[test]
+  fn the_active_account_falls_back_on_the_usage_claude_code_cached() {
+    let _scratch = Scratch::new("usage");
+    let failed = |uuid: &str| UpdateReport {
+      uuid: uuid.into(),
+      refreshed: None,
+      refresh_error: None,
+      usage: Usage::Failed("rate limited".into()),
+      metadata: None,
+    };
+    // What Claude Code leaves in ~/.claude.json after asking for usage.
+    let cache = |uuid: &str, fetched_at: i64| {
+      let path = claude::claude_json_path().unwrap();
+      let mut root: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+      root["cachedUsageUtilization"] = json!({"fetchedAtMs": fetched_at, "accountUuid": uuid, "utilization": {"five_hour": {"utilization": 16.0, "resets_at": null}}});
+      std::fs::write(&path, root.to_string()).unwrap();
+    };
+    let session_pct = |m: &Manager, uuid: &str| match m.usage(uuid) {
+      Some(Usage::Loaded(u)) => u.session.as_ref().map(|w| w.pct),
+      _ => None,
+    };
+
+    let (creds, oauth_account) = session("uuid-b", "b@example.com");
+    claude::write_live(&creds, &oauth_account).unwrap();
+    let mut m = Manager::open().unwrap();
+    let (creds, oauth_account) = session("uuid-a", "a@example.com");
+    claude::write_live(&creds, &oauth_account).unwrap();
+    m.rescan();
+
+    // Nothing cached: the failure stands.
+    m.apply_update(failed("uuid-a"));
+    assert!(matches!(m.usage("uuid-a"), Some(Usage::Failed(error)) if error == "rate limited"));
+
+    // Cached a minute ago for the active account: shown in its place.
+    cache("uuid-a", util::now_ms() - 60_000);
+    m.apply_update(failed("uuid-a"));
+    assert_eq!(session_pct(&m, "uuid-a"), Some(16));
+    // But never for another account.
+    m.apply_update(failed("uuid-b"));
+    assert!(matches!(m.usage("uuid-b"), Some(Usage::Failed(_))));
+
+    // Too old, or another account's: the failure stands again.
+    cache("uuid-a", util::now_ms() - 2 * CACHED_USAGE_MAX_AGE_MS);
+    m.apply_update(failed("uuid-a"));
+    assert!(matches!(m.usage("uuid-a"), Some(Usage::Failed(_))));
+    cache("uuid-b", util::now_ms());
+    m.apply_update(failed("uuid-a"));
+    assert!(matches!(m.usage("uuid-a"), Some(Usage::Failed(_))));
   }
 }
